@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: hmap-ortools
+    env: docker
+    plan: starter
+    autoDeploy: true
+    healthCheckPath: /api/health

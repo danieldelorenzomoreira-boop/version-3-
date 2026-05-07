@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Schedule Optimization Tool</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="workspace">
+      <header class="topbar">
+        <div class="brand">
+          <img class="brand-logo" src="assets/wedriveu_logo.jpg" alt="WeDriveU" />
+          <div>
+            <h1>Schedule Optimization Tool</h1>
+            <p>Bid package optimizer</p>
+          </div>
+        </div>
+        <div class="top-actions" aria-label="Project actions">
+          <button class="icon-button" id="loadSample" title="Load sample data" aria-label="Load sample data">
+            <span aria-hidden="true">+</span>
+          </button>
+          <button class="icon-button" id="downloadProject" title="Download project JSON" aria-label="Download project JSON">
+            <span aria-hidden="true">v</span>
+          </button>
+          <button class="icon-button danger" id="clearProject" title="Clear workspace" aria-label="Clear workspace">
+            <span aria-hidden="true">x</span>
+          </button>
+        </div>
+      </header>
+
+      <section class="layout">
+        <aside class="sidebar" aria-label="Data and controls">
+          <section class="panel">
+            <div class="panel-heading">
+              <h2>Uploads</h2>
+              <button class="text-button" id="schemaToggle" type="button">Schema</button>
+            </div>
+
+            <label class="drop-zone" for="shiftUpload">
+              <input id="shiftUpload" type="file" accept=".csv,.json" />
+              <strong>Schedules / shifts</strong>
+              <span id="shiftFileName">CSV or JSON</span>
+            </label>
+
+            <label class="drop-zone" for="routeUpload">
+              <input id="routeUpload" type="file" accept=".csv,.json" />
+              <strong>Routes / runs</strong>
+              <span id="routeFileName">CSV or JSON</span>
+            </label>
+          </section>
+
+          <section class="panel">
+            <div class="panel-heading">
+              <h2>Bids</h2>
+            </div>
+            <label class="number-row">
+              FT hourly
+              <input id="fullTimeRate" type="number" min="0" step="0.01" value="30" />
+            </label>
+            <label class="number-row">
+              PT hourly
+              <input id="partTimeRate" type="number" min="0" step="0.01" value="24" />
+            </label>
+            <p class="helper-text">The optimizer chooses the minimum FT/PT bid mix. FT is preferred softly, PT stays available when it lowers the result.</p>
+          </section>
+
+          <section class="panel schema-panel hidden" id="schemaPanel">
+            <div class="panel-heading">
+              <h2>Columns</h2>
+            </div>
+            <div class="schema-list">
+              <p><b>shifts</b>: id, date, start, end, role, location, demand, run_type, risk</p>
+              <p><b>runs</b>: Run Name, Day of Week, Clock-In, Clock-Out, Schedule</p>
+              <p><b>bids</b>: names are generated as Bid 1, Bid 2, Bid 3; FT/PT mix is calculated in the result</p>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-heading">
+              <h2>Constraints</h2>
+            </div>
+            <div class="constraint-list">
+              <span>Hard: coverage, one run/day, rest gaps, PT/FT caps, standby share, start drift</span>
+              <span>Soft: labor cost, OT, PT buffer, route switching, start variance, isolated off days</span>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-heading">
+              <h2>Objective</h2>
+            </div>
+            <label class="control-row">
+              Coverage
+              <input id="coverageWeight" type="range" min="1" max="10" value="9" />
+            </label>
+            <label class="control-row">
+              Cost balance
+              <input id="fairnessWeight" type="range" min="1" max="10" value="6" />
+            </label>
+            <input id="travelWeight" type="hidden" value="0" />
+            <p class="helper-text">100% coverage first. Then the fewest bids possible. Then lowest labor cost. Travel distance is not used.</p>
+            <label class="toggle-row">
+              <input id="respectAvailability" type="checkbox" checked />
+              <span>Availability</span>
+            </label>
+          </section>
+        </aside>
+
+        <section class="main-panel">
+          <nav class="tabs" aria-label="Workspace views">
+            <button class="tab active" data-tab="data">Data</button>
+            <button class="tab" data-tab="optimize">Optimize</button>
+            <button class="tab" data-tab="results">Results</button>
+            <button class="tab" data-tab="python">Python</button>
+          </nav>
+
+          <section class="tab-panel active" id="dataPanel">
+            <div class="summary-strip" id="summaryStrip"></div>
+            <div class="split-content">
+              <section class="table-panel">
+                <div class="panel-heading">
+                  <h2>Normalized Inputs</h2>
+                  <span class="status-pill" id="validationPill">Waiting</span>
+                </div>
+                <div class="table-wrap">
+                  <table id="inputTable">
+                    <thead></thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
+              </section>
+              <section class="insight-panel">
+                <div class="panel-heading">
+                  <h2>Checks</h2>
+                </div>
+                <ul class="check-list" id="checkList"></ul>
+              </section>
+            </div>
+          </section>
+
+          <section class="tab-panel" id="optimizePanel">
+            <div class="optimizer-header">
+              <div>
+                <h2>Optimizer Preview</h2>
+                <p id="optimizerSubhead">Ready for scheduling data.</p>
+              </div>
+              <button class="primary-button" id="runOptimize">Run optimize</button>
+            </div>
+            <div class="visual-grid">
+              <section class="visual-panel">
+                <div class="panel-heading">
+                  <h2>Schedule Map</h2>
+                </div>
+                <div class="heatmap" id="scheduleMap"></div>
+              </section>
+            </div>
+          </section>
+
+          <section class="tab-panel" id="resultsPanel">
+            <div class="results-toolbar">
+              <div class="kpi-grid" id="kpiGrid"></div>
+              <button class="secondary-button" id="downloadResults">Export Excel</button>
+            </div>
+            <div class="kpi-help">
+              <span><b>Coverage</b> is the percent of runs assigned to bids.</span>
+              <span><b>Bids Used</b> is the number of bid packages needed to cover the schedule.</span>
+              <span><b>Unfilled</b> is the number of runs the optimizer could not place.</span>
+              <span><b>Hard</b> counts hard-rule issues that need review.</span>
+              <span><b>Cost</b> is the estimated labor cost for the bids used.</span>
+              <span><b>MVP FT/PT</b> is the minimum full-time and part-time bid mix used to cover everything.</span>
+            </div>
+            <div class="table-panel bid-summary-panel">
+              <div class="panel-heading">
+                <h2>Bid By Day</h2>
+              </div>
+              <div class="table-wrap">
+                <table id="bidSummaryTable">
+                  <thead></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="table-panel">
+              <div class="panel-heading">
+                <h2>Bid Output</h2>
+                <span class="status-pill" id="resultStatus">No run</span>
+              </div>
+              <div class="table-wrap">
+                <table id="resultTable">
+                  <thead></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <section class="tab-panel" id="pythonPanel">
+            <div class="code-toolbar">
+              <div>
+                <h2>OR-Tools Python</h2>
+                <p>Generated from the current normalized data model.</p>
+              </div>
+              <div class="button-row">
+                <button class="secondary-button" id="copyPython">Copy</button>
+                <button class="secondary-button" id="downloadPython">Download .py</button>
+              </div>
+            </div>
+            <textarea id="pythonOutput" spellcheck="false"></textarea>
+          </section>
+        </section>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
